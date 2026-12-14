@@ -39,6 +39,8 @@
 - name: Composer update
   composer:
     command: update
+    arguments: "--no-dev --with-all-dependencies"
+    # arguments: "--no-blocking --no-dev --with-all-dependencies"
     working_dir: "{{ gitroot }}"
   when: cms == 'Drupal8'
   become: yes
