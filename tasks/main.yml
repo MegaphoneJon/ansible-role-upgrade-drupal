@@ -7,18 +7,13 @@
   register: _up_marker
   tags: always
 
+# Dev sites are group-writable (see site-permissions), so files a
+# developer created stay writable for the upgrade, which runs as PHP.
 - name: Ensure file owner/perms are correct
-  file:
-    path: "{{ webroot }}"
-    state: directory
-    mode: ug+rw
-    owner: "{{ run_as_user }}"
-    group: "{{ run_as_user }}"
-    recurse: yes
-  become: yes
-  # With a deploy user, site-permissions sets ownership; a recursive
-  # chown to run_as_user would hand the code back to PHP.
-  when: deploy_user == run_as_user
+  ansible.builtin.include_role:
+    name: site-permissions
+    apply:
+      become: true
 
 - name: git pull
   git:
@@ -26,7 +21,7 @@
     dest: "{{ gitroot }}"
     track_submodules: no
   become: yes
-  become_user: "{{ deploy_user }}"
+  become_user: "{{ run_as_user }}"
   when: cms == 'Drupal8' and contract_type is search("Drupal Maintenance")
 
 - name: Create or reset upgrade branch
@@ -34,7 +29,7 @@
   args:
     chdir: "{{ gitroot }}"
   become: yes
-  become_user: "{{ deploy_user }}"
+  become_user: "{{ run_as_user }}"
   when: upgrade_use_branch and cms == 'Drupal8' and contract_type is search("Drupal Maintenance")
 
 - name: Get current git commit hash
@@ -45,7 +40,7 @@
   changed_when: FALSE
   when: cms == 'Drupal8' and contract_type is search("Drupal Maintenance")
   become: yes
-  become_user: "{{ deploy_user }}"
+  become_user: "{{ run_as_user }}"
 
 - name: Composer update
   composer:
@@ -55,7 +50,7 @@
     working_dir: "{{ gitroot }}"
   when: cms == 'Drupal8'
   become: yes
-  become_user: "{{ deploy_user }}"
+  become_user: "{{ run_as_user }}"
 
 
 - name: git add
@@ -63,7 +58,7 @@
   args:
     chdir: "{{ gitroot }}"
   become: yes
-  become_user: "{{ deploy_user }}"
+  become_user: "{{ run_as_user }}"
   register: add_result
   changed_when: add_result.stdout != ''
   failed_when: add_result.stderr != ''
@@ -71,11 +66,12 @@
 
 - name: git commit
   command: "git commit -m 'Composer Update'"
+  environment: "{{ upgrade_git_env }}"
   args:
     chdir: "{{ gitroot }}"
   register: commit_result
   become: yes
-  become_user: "{{ deploy_user }}"
+  become_user: "{{ run_as_user }}"
   changed_when: commit_result.rc == 0
   failed_when: not(commit_result.rc == 0 or 'nothing to commit, working tree clean' in commit_result.stdout_lines)
   when: cms == 'Drupal8' and contract_type is search("Drupal Maintenance")
@@ -100,7 +96,7 @@
     chdir: "{{ gitroot }}"
   register: push_result_addl
   become: yes
-  become_user: "{{ deploy_user }}"
+  become_user: "{{ run_as_user }}"
   when: git_repo_push_url is not search("https://")
   changed_when: push_result_addl.rc == 0 and push_result_addl.stderr != 'Everything up-to-date'
   failed_when: not(push_result_addl.rc == 0)
@@ -111,7 +107,7 @@
     chdir: "{{ gitroot }}"
   register: changelog
   become: yes
-  become_user: "{{ deploy_user }}"
+  become_user: "{{ run_as_user }}"
   changed_when: FALSE
   when: latest_commit.stdout is defined
 
